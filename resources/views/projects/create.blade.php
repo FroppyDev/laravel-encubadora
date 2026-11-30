@@ -453,6 +453,131 @@
                 width: 100%;
             }
         }
+
+        .media-upload-section {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .media-upload {
+            border: 2px dashed #CBD5E1;
+            border-radius: 12px;
+            padding: 22px 16px;
+            background: #F8FAFC;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            gap: 8px;
+            cursor: pointer;
+            transition: .2s;
+        }
+
+        .media-upload:hover {
+            border-color: #246BCE;
+            background: #F0F6FF;
+        }
+
+        .media-upload strong {
+            font-size: 13px;
+            color: #142D4E;
+        }
+
+        .media-upload small {
+            color: #94A3B8;
+            font-size: 11px;
+        }
+
+        .media-upload-icon {
+            font-size: 26px;
+            color: #246BCE;
+        }
+
+        .media-counter {
+            font-size: 12px;
+            color: #64748B;
+        }
+
+        .media-preview-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        .media-preview-item {
+            position: relative;
+            height: 120px;
+            border-radius: 10px;
+            overflow: hidden;
+            background: #F1F5F9;
+            border: 1px solid #E2E8F0;
+        }
+
+        .media-preview-item img,
+        .media-preview-item video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .media-preview-item video {
+            background: #000;
+        }
+
+        .media-remove-button {
+            position: absolute;
+            top: 6px;
+            right: 6px;
+            z-index: 2;
+            width: 27px;
+            height: 27px;
+            border: none;
+            border-radius: 50%;
+            background: rgba(15, 23, 42, .8);
+            color: white;
+            font-size: 18px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .media-remove-button:hover {
+            background: #DC2626;
+        }
+
+        .media-existing {
+            border: 1px solid #E2E8F0;
+            border-radius: 10px;
+            padding: 12px;
+            background: #F8FAFC;
+        }
+
+        .media-existing h3 {
+            font-size: 13px;
+            margin: 0 0 10px;
+        }
+
+        .media-existing small {
+            display: block;
+            color: #64748B;
+            margin-top: 8px;
+            font-size: 11px;
+        }
+
+        .media-error {
+            color: #DC2626;
+            font-size: 12px;
+            display: none;
+        }
+
+        @media (max-width: 520px) {
+            .media-preview-item {
+                height: 105px;
+            }
+        }
     </style>
 @endsection
 
@@ -560,7 +685,7 @@
                                 @foreach($categories as $category)
                                     <option
                                         value="{{ $category->id }}"
-                                        @selected(old('category_id', $project?->category) == $category->id)
+                                        @selected(old('category', $project?->category_id) == $category->id)
                                     >
                                         {{ $category->name }}
                                     </option>
@@ -668,14 +793,28 @@
                             @endif
                         @endif
 
-                        <button
-                            type="submit"
-                            data-action="draft"
-                            class="btn-secondary"
-                            id="btnSave"
-                        >
-                            Guardar borrador
-                        </button>
+                        @if (isset($project))
+                            @if ($project->status !== 'published')
+                                <button
+                                    type="submit"
+                                    data-action="draft"
+                                    class="btn-secondary"
+                                    id="btnSave"
+                                >
+                                    Guardar borrador
+                                </button>
+                            @endif
+                        @elseif (!(isset($project)))
+                            <button
+                                type="submit"
+                                data-action="draft"
+                                class="btn-secondary"
+                                id="btnSave"
+                            >
+                                Guardar borrador
+                            </button>
+                        @endif
+                        
 
                         <button
                             type="submit"
@@ -711,6 +850,112 @@
                         >
                     </div>
 
+                    <div class="form-card">
+
+                    <h2>Galería del proyecto</h2>
+
+                    @php
+                        $existingGalleryMedia = $project?->gallery_media ?? collect();
+
+                        $existingGalleryImages = $existingGalleryMedia
+                            ->filter(fn($media) => $media->type === 'project_image')
+                            ->values();
+
+                        $existingGalleryVideos = $existingGalleryMedia
+                            ->filter(fn($media) => $media->type === 'project_video')
+                            ->values();
+                    @endphp
+
+                    <div class="media-upload-section">
+
+                        {{-- Imágenes existentes al editar --}}
+                        @if($existingGalleryMedia->isNotEmpty())
+                            <div class="media-existing">
+                                <h3>Multimedia actualmente guardada</h3>
+
+                                <div class="media-preview-grid">
+                                    @foreach($existingGalleryMedia as $media)
+                                        <div class="media-preview-item">
+                                            @if($media->type === 'project_video')
+                                                <video controls preload="metadata">
+                                                    <source
+                                                        src="{{ $media->url }}"
+                                                        type="{{ $media->mime_type }}"
+                                                    >
+                                                </video>
+                                            @else
+                                                <img
+                                                    src="{{ $media->url }}"
+                                                    alt="{{ $media->alt ?? 'Imagen del proyecto' }}"
+                                                >
+                                            @endif
+                                        </div>
+                                    @endforeach
+                                </div>
+
+                                <small>
+                                    Los archivos actuales se conservarán. Los nuevos archivos
+                                    que selecciones se agregarán a la galería.
+                                </small>
+                            </div>
+                        @endif
+
+                        {{-- Seleccionar imágenes --}}
+                        <label for="gallery" class="media-upload">
+                            <span class="media-upload-icon">▧</span>
+                            <strong>Agregar imágenes</strong>
+                            <small>JPG, PNG o WEBP · Máximo 5 imágenes en total · 5 MB por imagen</small>
+                        </label>
+
+                        <input
+                            type="file"
+                            id="gallery"
+                            name="gallery[]"
+                            accept="image/jpeg,image/png,image/webp"
+                            multiple
+                            hidden
+                        >
+
+                        <div class="media-counter" id="galleryCounter">
+                            {{ $existingGalleryImages->count() }} de 5 imágenes utilizadas
+                        </div>
+
+                        <div class="media-error" id="galleryError"></div>
+
+                        <div
+                            class="media-preview-grid"
+                            id="galleryPreview"
+                        ></div>
+
+                        {{-- Seleccionar video --}}
+                        <label for="video" class="media-upload">
+                            <span class="media-upload-icon">▶</span>
+                            <strong>Agregar video</strong>
+                            <small>Formato MP4 · Máximo 1 video · 20 MB</small>
+                        </label>
+
+                        <input
+                            type="file"
+                            id="video"
+                            name="video"
+                            accept="video/mp4"
+                            hidden
+                        >
+
+                        <div class="media-counter" id="videoCounter">
+                            {{ $existingGalleryVideos->count() > 0 ? '1 de 1 video utilizado' : 'Sin video seleccionado' }}
+                        </div>
+
+                        <div class="media-error" id="videoError"></div>
+
+                        <div
+                            class="media-preview-grid"
+                            id="videoPreview"
+                        ></div>
+
+                    </div>
+                </div>
+
                     <div class="form-card preview-card">
 
                         <div class="preview-heading">
@@ -719,11 +964,11 @@
                         </div>
 
                         <div class="preview-image" id="previewImage">
-                            @if(!empty($project?->cover))
-                                <img
-                                    src="{{ asset('storage/' . $project->cover) }}"
-                                    alt="Portada del proyecto"
-                                >
+                            @if($project?->image_url)
+                            <img
+                                src="{{ $project->image_url }}"
+                                alt="Portada del proyecto"
+                            >
                             @else
                                 <span>Imagen del proyecto</span>
                             @endif
@@ -1011,6 +1256,214 @@
             image.alt = 'Vista previa de la portada del proyecto';
 
             previewImage.appendChild(image);
+        });
+
+        // ==========================================
+        // GALERÍA DE IMÁGENES
+        // ==========================================
+
+        const galleryInput = document.getElementById('gallery');
+        const galleryPreview = document.getElementById('galleryPreview');
+        const galleryCounter = document.getElementById('galleryCounter');
+        const galleryError = document.getElementById('galleryError');
+
+        const existingImageCount = {{ $existingGalleryImages->count() }};
+
+        let selectedGalleryFiles = [];
+        let galleryObjectUrls = [];
+
+        function renderGalleryPreview() {
+            // Limpiar previews anteriores
+            galleryObjectUrls.forEach(url => URL.revokeObjectURL(url));
+            galleryObjectUrls = [];
+
+            galleryPreview.innerHTML = '';
+
+            selectedGalleryFiles.forEach((file, index) => {
+                const container = document.createElement('div');
+                container.className = 'media-preview-item';
+
+                const image = document.createElement('img');
+
+                const objectUrl = URL.createObjectURL(file);
+                galleryObjectUrls.push(objectUrl);
+
+                image.src = objectUrl;
+                image.alt = file.name;
+
+                const removeButton = document.createElement('button');
+                removeButton.type = 'button';
+                removeButton.className = 'media-remove-button';
+                removeButton.innerHTML = '&times;';
+                removeButton.title = 'Eliminar esta imagen';
+
+                // Eliminar solamente la imagen seleccionada
+                removeButton.addEventListener('click', function () {
+                    selectedGalleryFiles.splice(index, 1);
+
+                    // Actualizar los archivos reales del input
+                    const dataTransfer = new DataTransfer();
+
+                    selectedGalleryFiles.forEach(file => {
+                        dataTransfer.items.add(file);
+                    });
+
+                    galleryInput.files = dataTransfer.files;
+
+                    renderGalleryPreview();
+                });
+
+                container.appendChild(image);
+                container.appendChild(removeButton);
+
+                galleryPreview.appendChild(container);
+            });
+
+            const totalImages = existingImageCount + selectedGalleryFiles.length;
+
+            galleryCounter.textContent =
+                `${totalImages} de 5 imágenes utilizadas`;
+
+            galleryInput.files = (() => {
+                const dataTransfer = new DataTransfer();
+
+                selectedGalleryFiles.forEach(file => {
+                    dataTransfer.items.add(file);
+                });
+
+                return dataTransfer.files;
+            })();
+        }
+
+        // Seleccionar imágenes
+        galleryInput.addEventListener('change', function () {
+            galleryError.style.display = 'none';
+            galleryError.textContent = '';
+
+            const newFiles = Array.from(this.files);
+
+            for (const file of newFiles) {
+                // Validar formato
+                if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+                    galleryError.textContent =
+                        'Solo se permiten imágenes JPG, PNG o WEBP.';
+                    galleryError.style.display = 'block';
+                    continue;
+                }
+
+                // Validar tamaño: 5 MB
+                if (file.size > 5 * 1024 * 1024) {
+                    galleryError.textContent =
+                        `La imagen "${file.name}" supera los 5 MB.`;
+                    galleryError.style.display = 'block';
+                    continue;
+                }
+
+                // Evitar exceder el máximo total de 5
+                if (existingImageCount + selectedGalleryFiles.length >= 5) {
+                    galleryError.textContent =
+                        'Solo puedes tener un máximo de 5 imágenes en la galería.';
+                    galleryError.style.display = 'block';
+                    break;
+                }
+
+                selectedGalleryFiles.push(file);
+            }
+
+            renderGalleryPreview();
+        });
+
+
+        // ==========================================
+        // GALERÍA: VIDEO
+        // ==========================================
+
+        const videoInput = document.getElementById('video');
+        const videoPreview = document.getElementById('videoPreview');
+        const videoCounter = document.getElementById('videoCounter');
+        const videoError = document.getElementById('videoError');
+
+        const existingVideoCount = @json($existingGalleryVideos->count());
+
+        function showVideoError(message = '') {
+            videoError.textContent = message;
+            videoError.style.display = message ? 'block' : 'none';
+        }
+
+        videoInput.addEventListener('change', () => {
+
+            videoPreview.innerHTML = '';
+            showVideoError('');
+
+            const file = videoInput.files[0];
+
+            if (!file) {
+                videoCounter.textContent = existingVideoCount > 0
+                    ? '1 de 1 video utilizado'
+                    : 'Sin video seleccionado';
+
+                return;
+            }
+
+            // Ya existe un video guardado en el proyecto.
+            if (existingVideoCount >= 1) {
+
+                showVideoError(
+                    'Este proyecto ya tiene un video. ' +
+                    'Primero será necesario eliminar el video existente para reemplazarlo.'
+                );
+
+                videoInput.value = '';
+                videoCounter.textContent = '1 de 1 video utilizado';
+                return;
+            }
+
+            if (file.type !== 'video/mp4') {
+
+                showVideoError('El video debe estar en formato MP4.');
+
+                videoInput.value = '';
+                videoCounter.textContent = 'Sin video seleccionado';
+                return;
+            }
+
+            if (file.size > 20 * 1024 * 1024) {
+
+                showVideoError('El video no puede superar los 20 MB.');
+
+                videoInput.value = '';
+                videoCounter.textContent = 'Sin video seleccionado';
+                return;
+            }
+
+            videoCounter.textContent = '1 de 1 video seleccionado';
+
+            const item = document.createElement('div');
+            item.className = 'media-preview-item';
+
+            const video = document.createElement('video');
+            video.src = URL.createObjectURL(file);
+            video.controls = true;
+            video.preload = 'metadata';
+
+            const removeButton = document.createElement('button');
+            removeButton.type = 'button';
+            removeButton.className = 'media-remove-button';
+            removeButton.textContent = '×';
+            removeButton.setAttribute('aria-label', 'Eliminar video seleccionado');
+
+            removeButton.addEventListener('click', () => {
+
+                videoInput.value = '';
+                videoPreview.innerHTML = '';
+                videoCounter.textContent = 'Sin video seleccionado';
+                showVideoError('');
+            });
+
+            item.appendChild(video);
+            item.appendChild(removeButton);
+
+            videoPreview.appendChild(item);
         });
 
         // ==========================================

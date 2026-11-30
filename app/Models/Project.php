@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Storage;
 use App\Models\Media;
+use Illuminate\Support\Facades\DB;
 
 class Project extends Model
 {
@@ -95,6 +96,23 @@ class Project extends Model
         }
 
         return null;
+    }
+
+    public function getGalleryMediaAttribute()
+    {
+        if (!$this->id) {
+            return collect();
+        }
+
+        $mediaIds = DB::table('project_media')
+            ->where('project_id', $this->id)
+            ->orderBy('position')
+            ->pluck('media_id');
+
+        return $mediaIds
+            ->map(fn ($mediaId) => Media::find($mediaId))
+            ->filter()
+            ->values();
     }
 
 }

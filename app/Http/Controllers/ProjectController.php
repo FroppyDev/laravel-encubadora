@@ -83,7 +83,6 @@ class ProjectController extends Controller
         if ($slug !== null) {
             $project = Project::where('slug', $slug)
                 ->where('user_id', auth()->id())
-                ->where('status', 'draft')
                 ->firstOrFail();
         }
 
@@ -110,7 +109,6 @@ class ProjectController extends Controller
     public function store(Request $request, MediaService $mediaService)
     {
         $validated = $request->validate([
-            // ID opcional: si viene, es un proyecto existente
             'project_id' => ['nullable', 'integer'],
 
             'title' => ['required', 'string', 'max:180'],
@@ -137,11 +135,29 @@ class ProjectController extends Controller
                 'exists:technologies,id',
             ],
 
+            // Portada
             'cover' => [
                 'nullable',
                 'image',
                 'mimes:jpg,jpeg,png,webp',
                 'max:5120',
+            ],
+
+            // Galería: máximo 5 imágenes
+            'gallery' => ['nullable', 'array', 'max:5'],
+            'gallery.*' => [
+                'required',
+                'image',
+                'mimes:jpg,jpeg,png,webp',
+                'max:5120',
+            ],
+
+            // Un video MP4 de máximo 20 MB
+            'video' => [
+                'nullable',
+                'file',
+                'mimes:mp4',
+                'max:20480',
             ],
 
             'action' => [
@@ -151,24 +167,62 @@ class ProjectController extends Controller
         ]);
 
         $project = null;
-        $media = null;
+
+        /*
+        |--------------------------------------------------------------------------
+        | Validar límites acumulativos al editar un proyecto
+        |--------------------------------------------------------------------------
+        */
+
+        if (!empty($validated['project_id'])) {
+
+            $existingProject = Project::where('id', $validated['project_id'])
+                ->where('user_id', $request->user()->id)
+                ->firstOrFail();
+
+            $existingMedia = $existingProject->gallery_media;
+
+            $existingImages = $existingMedia->filter(function ($media) {
+                return $media->type === 'project_image';
+            })->count();
+
+            $existingVideos = $existingMedia->filter(function ($media) {
+                return $media->type === 'project_video';
+            })->count();
+
+            $newImages = count($request->file('gallery', []));
+            $newVideos = $request->hasFile('video') ? 1 : 0;
+
+            if (($existingImages + $newImages) > 5) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'gallery' => 'El proyecto no puede tener más de 5 imágenes en total.',
+                ]);
+            }
+
+            if (($existingVideos + $newVideos) > 1) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'video' => 'El proyecto solamente puede tener un video.',
+                ]);
+            }
+        }
+
+        $coverMedia = null;
+        $galleryMedia = [];
+
         $isNewProject = empty($validated['project_id']);
 
         try {
 
             /*
             |--------------------------------------------------------------------------
-            | 1. Buscar o crear el proyecto
+            | 1. Buscar proyecto existente o crear uno nuevo
             |--------------------------------------------------------------------------
             */
 
             if (!$isNewProject) {
-
-                // Buscar el proyecto y asegurarse de que pertenezca al usuario.
                 $project = Project::where('id', $validated['project_id'])
                     ->where('user_id', $request->user()->id)
                     ->firstOrFail();
-
             }
 
             /*
@@ -207,7 +261,6 @@ class ProjectController extends Controller
 
                 if ($isNewProject) {
 
-                    // Solamente se genera un slug al crear un proyecto nuevo.
                     $data['user_id'] = $request->user()->id;
 
                     $data['slug'] = Str::slug($validated['title'])
@@ -217,12 +270,10 @@ class ProjectController extends Controller
 
                 } else {
 
-                    // Actualizar el proyecto existente, conservando su ID y slug.
                     $project->update($data);
-
                 }
 
-                // Sincronizar tecnologías sin duplicarlas.
+                // Sincronizar tecnologías
                 $project->technologies()->sync(
                     $validated['technologies'] ?? []
                 );
@@ -232,32 +283,68 @@ class ProjectController extends Controller
 
             /*
             |--------------------------------------------------------------------------
-            | 3. Procesar portada si el usuario subió una nueva
+            | 3. Procesar portada
             |--------------------------------------------------------------------------
             */
 
             if ($request->hasFile('cover')) {
 
-                $media = $mediaService->uploadProjectCover(
+                $coverMedia = $mediaService->uploadProjectCover(
                     $request->file('cover'),
                     $request->user(),
                     $project
                 );
 
                 $project->update([
-                    'cover_media_id' => (string) $media->getKey(),
+                    'cover_media_id' => (string) $coverMedia->getKey(),
                 ]);
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | 4. Procesar galería de imágenes y video
+            |--------------------------------------------------------------------------
+            */
+
+            $galleryFiles = [];
+
+            if ($request->hasFile('gallery')) {
+                $galleryFiles = array_merge(
+                    $galleryFiles,
+                    $request->file('gallery')
+                );
+            }
+
+            if ($request->hasFile('video')) {
+                $galleryFiles[] = $request->file('video');
+            }
+
+            if (!empty($galleryFiles)) {
+
+                $galleryMedia = $mediaService->uploadProjectGallery(
+                    $galleryFiles,
+                    $request->user(),
+                    $project
+                );
             }
 
         } catch (Throwable $exception) {
 
             /*
             |--------------------------------------------------------------------------
-            | 4. Limpiar la nueva imagen si ocurrió un error
+            | 5. Limpiar archivos creados durante esta operación
             |--------------------------------------------------------------------------
             */
 
-            if ($media) {
+            if ($coverMedia) {
+                try {
+                    $mediaService->delete($coverMedia);
+                } catch (Throwable $cleanupException) {
+                    report($cleanupException);
+                }
+            }
+
+            foreach ($galleryMedia as $media) {
                 try {
                     $mediaService->delete($media);
                 } catch (Throwable $cleanupException) {
@@ -267,12 +354,8 @@ class ProjectController extends Controller
 
             /*
             |--------------------------------------------------------------------------
-            | 5. Eliminar el proyecto únicamente si era nuevo
+            | 6. Eliminar proyecto nuevo si hubo error
             |--------------------------------------------------------------------------
-            |
-            | Si estábamos editando un proyecto existente, NO lo eliminamos
-            | cuando ocurre un error.
-            |
             */
 
             if ($project && $isNewProject) {
@@ -288,7 +371,7 @@ class ProjectController extends Controller
 
         /*
         |--------------------------------------------------------------------------
-        | 6. Mensaje según la operación y el estado
+        | 7. Mensaje de confirmación
         |--------------------------------------------------------------------------
         */
 
@@ -303,7 +386,6 @@ class ProjectController extends Controller
             $message = $project->status === 'published'
                 ? '¡Tu proyecto se actualizó y publicó correctamente!'
                 : 'Tu proyecto se actualizó y guardó como borrador.';
-
         }
 
         return redirect()

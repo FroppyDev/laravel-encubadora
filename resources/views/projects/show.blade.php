@@ -424,6 +424,189 @@
                 margin-left: 8px;
             }
         }
+
+        /* ==========================================
+        GALERÍA MULTIMEDIA DEL PROYECTO
+        ========================================== */
+
+        .project-gallery-card {
+            margin-top: 24px;
+        }
+
+        .project-gallery-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .project-gallery-item {
+            position: relative;
+            overflow: hidden;
+            border-radius: 12px;
+            background: #f1f5f9;
+            border: 1px solid #e2e8f0;
+            aspect-ratio: 16 / 10;
+        }
+
+        .project-gallery-item img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+            cursor: pointer;
+            transition: transform .25s ease;
+        }
+
+        .project-gallery-item img:hover {
+            transform: scale(1.04);
+        }
+
+        .project-gallery-video {
+            grid-column: 1 / -1;
+            width: 100%;
+            border-radius: 12px;
+            background: #000;
+            overflow: hidden;
+        }
+
+        .project-gallery-video video {
+            display: block;
+            width: 100%;
+            max-height: 500px;
+            background: #000;
+        }
+
+        .gallery-empty {
+            color: #94a3b8;
+            font-size: 14px;
+        }
+
+        /* Modal para visualizar imágenes */
+
+        .gallery-lightbox {
+            position: fixed;
+            inset: 0;
+            z-index: 99999;
+            background: rgba(0, 0, 0, .92);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 25px;
+        }
+
+        .gallery-lightbox.active {
+            display: flex;
+        }
+
+        .gallery-lightbox img {
+            max-width: 95%;
+            max-height: 90vh;
+            object-fit: contain;
+            border-radius: 8px;
+        }
+
+        .gallery-lightbox-close {
+            position: absolute;
+            top: 20px;
+            right: 25px;
+            border: none;
+            background: transparent;
+            color: white;
+            font-size: 38px;
+            cursor: pointer;
+            line-height: 1;
+        }
+
+        @media(max-width: 600px) {
+            .project-gallery-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .gallery-lightbox {
+                padding: 10px;
+            }
+
+            .gallery-lightbox img {
+                max-width: 100%;
+            }
+        }
+
+        .update-media-upload {
+            margin-top: 15px;
+        }
+
+        .update-media-upload label {
+            display: block;
+            margin-bottom: 8px;
+            color: #243553;
+        }
+
+        .update-media-upload label small {
+            display: block;
+            color: #64748b;
+            font-size: 12px;
+            margin-top: 3px;
+        }
+
+        .update-media-upload input[type="file"] {
+            width: 100%;
+            margin-bottom: 12px;
+        }
+
+        .update-media-preview {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px;
+            margin: 10px 0;
+        }
+
+        .update-preview-item {
+            position: relative;
+            border-radius: 10px;
+            overflow: hidden;
+            background: #f1f5f9;
+            border: 1px solid #e2e8f0;
+            aspect-ratio: 1 / 1;
+        }
+
+        .update-preview-item img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        .update-preview-item video {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            background: #000;
+        }
+
+        .update-preview-remove {
+            position: absolute;
+            top: 6px;
+            right: 6px;
+            width: 28px;
+            height: 28px;
+            border: none;
+            border-radius: 50%;
+            background: #dc2626;
+            color: white;
+            font-size: 18px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        @media(max-width:600px) {
+            .update-media-preview {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        
     </style>
 @endsection
 
@@ -435,6 +618,17 @@
     <a href="{{ route('home') }}" class="back-link">
         ← Volver a explorar proyectos
     </a>
+
+    
+    @if(auth()->id() === $project->user_id)
+        <a
+            class="btn btn-primary"
+            href= "{{ route('projects.create', ['slug' => $project->slug]) }}"
+            style="margin-bottom:12px;">
+            Editar proyecto
+        </a>
+
+    @endif
 
     {{-- MENSAJES --}}
     @if(session('success'))
@@ -574,14 +768,145 @@
             </div>
 
         </div>
-    </section>
+        </section>
 
+        {{-- ========================================= --}}
+        {{-- GALERÍA MULTIMEDIA DEL PROYECTO --}}
+        {{-- ========================================= --}}
 
-    {{-- ================================================= --}}
-    {{-- CONTENIDO --}}
-    {{-- ================================================= --}}
+        @php
+            $projectGallery = $project->gallery_media ?? collect();
 
-    <div class="project-grid">
+            $projectGalleryImages = $projectGallery
+                ->filter(fn($media) => $media->type === 'project_image')
+                ->values();
+
+            $projectGalleryVideos = $projectGallery
+                ->filter(fn($media) => $media->type === 'project_video')
+                ->values();
+        @endphp
+
+        @if($projectGallery->isNotEmpty())
+
+            <section class="card project-gallery-card">
+
+                <h2>Galería del proyecto</h2>
+
+                <div class="project-gallery-grid">
+
+                    {{-- IMÁGENES --}}
+                    @foreach($projectGalleryImages as $image)
+
+                        <div class="project-gallery-item">
+
+                            <img
+                                src="{{ $image->url }}"
+                                alt="{{ $image->alt ?? 'Imagen de ' . $project->title }}"
+                                class="gallery-clickable-image"
+                                data-full-image="{{ $image->url }}"
+                                loading="lazy"
+                            >
+
+                        </div>
+
+                    @endforeach
+
+                    {{-- VIDEOS --}}
+                    @foreach($projectGalleryVideos as $video)
+
+                        <div class="project-gallery-video">
+
+                            <video
+                                controls
+                                preload="metadata"
+                            >
+                                <source
+                                    src="{{ $video->url }}"
+                                    type="{{ $video->mime_type ?? 'video/mp4' }}"
+                                >
+
+                                Tu navegador no soporta la reproducción de video.
+                            </video>
+
+                        </div>
+
+                    @endforeach
+
+                </div>
+
+            </section>
+
+        @endif
+
+        {{-- VISOR DE IMÁGENES --}}
+        <div class="gallery-lightbox" id="galleryLightbox">
+
+            <button
+                type="button"
+                class="gallery-lightbox-close"
+                id="galleryLightboxClose"
+                aria-label="Cerrar imagen"
+            >
+                &times;
+            </button>
+
+            <img
+                src=""
+                alt="Imagen ampliada"
+                id="galleryLightboxImage"
+            >
+
+        </div>
+
+        <script>
+        document.addEventListener('DOMContentLoaded', function () {
+
+            const lightbox = document.getElementById('galleryLightbox');
+            const lightboxImage = document.getElementById('galleryLightboxImage');
+            const closeButton = document.getElementById('galleryLightboxClose');
+
+            const galleryImages = document.querySelectorAll(
+                '.gallery-clickable-image'
+            );
+
+            function openLightbox(imageUrl) {
+                lightboxImage.src = imageUrl;
+                lightbox.classList.add('active');
+                document.body.style.overflow = 'hidden';
+            }
+
+            function closeLightbox() {
+                lightbox.classList.remove('active');
+                lightboxImage.src = '';
+                document.body.style.overflow = '';
+            }
+
+            galleryImages.forEach(function (image) {
+                image.addEventListener('click', function () {
+                    openLightbox(this.dataset.fullImage);
+                });
+            });
+
+            closeButton.addEventListener('click', closeLightbox);
+
+            // Cerrar al hacer clic en el fondo
+            lightbox.addEventListener('click', function (event) {
+                if (event.target === lightbox) {
+                    closeLightbox();
+                }
+            });
+
+            // Cerrar con Escape
+            document.addEventListener('keydown', function (event) {
+                if (event.key === 'Escape' && lightbox.classList.contains('active')) {
+                    closeLightbox();
+                }
+            });
+
+        });
+        </script>
+
+        <div class="project-grid">
 
         {{-- COLUMNA PRINCIPAL --}}
         <div class="main-column">
@@ -641,11 +966,11 @@
 
                 @if($project->user_id === auth()->id())
 
-                    <form
-                        action="{{ route('projects.updates.store', $project->slug) }}"
-                        method="POST"
-                        class="update-form">
-
+                        <form
+                            action="{{ route('projects.updates.store', $project->slug) }}"
+                            method="POST"
+                            enctype="multipart/form-data"
+                            class="update-form">
                         @csrf
 
                         <input
@@ -662,6 +987,41 @@
                             placeholder="¿Qué novedades hay en tu proyecto?"
                             required
                         >{{ old('body') }}</textarea>
+
+                        {{-- MULTIMEDIA DE LA ACTUALIZACIÓN --}}
+                        <div class="update-media-upload">
+
+                            <label for="updateImages">
+                                <strong>Imágenes de la actualización</strong>
+                                <small>Máximo 5 imágenes, 5 MB cada una.</small>
+                            </label>
+
+                            <input
+                                type="file"
+                                id="updateImages"
+                                name="images[]"
+                                accept="image/jpeg,image/png,image/webp"
+                                multiple
+                            >
+
+                            <div id="updateImagesPreview" class="update-media-preview"></div>
+
+
+                            <label for="updateVideo" style="margin-top:15px;">
+                                <strong>Video de la actualización</strong>
+                                <small>MP4, máximo 20 MB.</small>
+                            </label>
+
+                            <input
+                                type="file"
+                                id="updateVideo"
+                                name="video"
+                                accept="video/mp4"
+                            >
+
+                            <div id="updateVideoPreview" class="update-media-preview"></div>
+
+                        </div>
 
                         <button class="btn btn-primary" type="submit">
                             Publicar actualización
@@ -689,6 +1049,65 @@
                             {{ $update->body }}
                         </div>
 
+                        {{-- MULTIMEDIA DE LA ACTUALIZACIÓN --}}
+                        @php
+                            $updateMedia = $update->gallery_media ?? collect();
+
+                            $updateImages = $updateMedia
+                                ->where('type', 'update_image')
+                                ->values();
+
+                            $updateVideos = $updateMedia
+                                ->where('type', 'update_video')
+                                ->values();
+                        @endphp
+
+                        @if($updateMedia->isNotEmpty())
+
+                            <div class="project-gallery-grid" style="margin-top:15px;">
+
+                                {{-- IMÁGENES --}}
+                                @foreach($updateImages as $image)
+
+                                    <div class="project-gallery-item">
+
+                                        <img
+                                            src="{{ $image->url }}"
+                                            alt="Imagen de actualización"
+                                            class="gallery-clickable-image"
+                                            data-full-image="{{ $image->url }}"
+                                            loading="lazy"
+                                        >
+
+                                    </div>
+
+                                @endforeach
+
+
+                                {{-- VIDEOS --}}
+                                @foreach($updateVideos as $video)
+
+                                    <div class="project-gallery-video">
+
+                                        <video controls preload="metadata">
+
+                                            <source
+                                                src="{{ $video->url }}"
+                                                type="{{ $video->mime_type ?? 'video/mp4' }}"
+                                            >
+
+                                            Tu navegador no soporta la reproducción de video.
+
+                                        </video>
+
+                                    </div>
+
+                                @endforeach
+
+                            </div>
+
+                        @endif
+
                         @if($update->user_id === auth()->id())
 
                             <form
@@ -698,6 +1117,21 @@
                                 onsubmit="return confirm('¿Eliminar esta actualización?')">
 
                                 @csrf
+
+                                @if($errors->any())
+
+                                    <div class="validation-errors" style="margin-bottom:15px;">
+
+                                        @foreach($errors->all() as $error)
+                                            <p style="color:#dc2626; margin:5px 0;">
+                                                {{ $error }}
+                                            </p>
+                                        @endforeach
+
+                                    </div>
+
+                                @endif
+
                                 @method('DELETE')
 
                                 <button class="btn btn-danger" type="submit">
@@ -903,6 +1337,16 @@
         {{-- COLUMNA LATERAL --}}
         {{-- ================================================= --}}
 
+
+        @php
+            $project = $project ?? null;
+
+            $selectedTechnologyIds = old(
+                'technologies',
+                $project?->technologies?->pluck('id')->toArray() ?? []
+            );
+        @endphp
+
         <aside class="side-column">
 
 
@@ -911,6 +1355,19 @@
 
                 <h2>Tecnologías</h2>
 
+                <script>
+                    const dialog = document.getElementById('miDialogo');
+                    const abrirBtn = document.getElementById('btnTec');
+
+                    abrirBtn.addEventListener('click', () => {
+                        dialog.showModal();
+                    });
+
+                    dialog.addEventListener('close', () => {
+                        console.log('Resultado:', dialog.returnValue);
+                    });
+                </script>
+                
                 <div class="technology-list">
 
                     @forelse($project->technologies as $technology)
@@ -1133,5 +1590,293 @@
     </div>
 
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    const technologyCheckboxes = Array.from(
+        technologyList.querySelectorAll('input[type="checkbox"]')
+    );
+
+    
+    const technologySearch = document.getElementById('technologySearch');
+    const technologyList = document.getElementById('technologyList');
+    const selectedTechnologies = document.getElementById('selectedTechnologies');
+
+    
+        // ==========================================
+        // BUSCADOR DE TECNOLOGÍAS
+        // ==========================================
+
+        technologySearch.addEventListener('input', () => {
+
+            const searchTerm = technologySearch.value
+                .trim()
+                .toLowerCase();
+
+            let visibleCount = 0;
+
+            technologyCheckboxes.forEach(checkbox => {
+
+                const option = checkbox.closest('.technology-option');
+                const technologyName = checkbox.dataset.name.toLowerCase();
+
+                const matches = technologyName.includes(searchTerm);
+
+                option.style.display = matches ? 'flex' : 'none';
+
+                if (matches) {
+                    visibleCount++;
+                }
+            });
+
+            technologyEmpty.style.display =
+                visibleCount === 0 ? 'block' : 'none';
+        });
+
+        // ==========================================
+        // ACTUALIZAR TECNOLOGÍAS SELECCIONADAS
+        // ==========================================
+
+        function updateSelectedTechnologies() {
+
+            const selected = technologyCheckboxes.filter(
+                checkbox => checkbox.checked
+            );
+
+            // Actualizar apariencia de las opciones.
+            technologyCheckboxes.forEach(checkbox => {
+
+                const option = checkbox.closest('.technology-option');
+
+                option.classList.toggle('selected', checkbox.checked);
+            });
+
+            // Actualizar contador.
+            technologyCount.textContent =
+                `${selected.length} seleccionadas`;
+
+            // Actualizar etiquetas seleccionadas.
+            selectedTechnologies.innerHTML = '';
+
+            if (selected.length === 0) {
+
+                const empty = document.createElement('span');
+
+                empty.className = 'selected-empty';
+                empty.textContent =
+                    'Todavía no has seleccionado tecnologías.';
+
+                selectedTechnologies.appendChild(empty);
+
+            } else {
+
+                selected.forEach(checkbox => {
+
+                    const tag = document.createElement('span');
+                    tag.className = 'selected-tech';
+
+                    const name = document.createElement('span');
+                    name.textContent = checkbox.dataset.name;
+
+                    const removeButton = document.createElement('button');
+
+                    removeButton.type = 'button';
+                    removeButton.className = 'remove-tech';
+                    removeButton.textContent = '×';
+
+                    removeButton.setAttribute(
+                        'aria-label',
+                        `Quitar ${checkbox.dataset.name}`
+                    );
+
+                    removeButton.addEventListener('click', () => {
+
+                        checkbox.checked = false;
+
+                        updateSelectedTechnologies();
+                    });
+
+                    tag.appendChild(name);
+                    tag.appendChild(removeButton);
+
+                    selectedTechnologies.appendChild(tag);
+                });
+            }
+
+            // Actualizar vista previa.
+            previewTechnologies.innerHTML = '';
+
+            if (selected.length === 0) {
+
+                const emptyTag = document.createElement('span');
+                emptyTag.textContent = 'Sin tecnologías';
+
+                previewTechnologies.appendChild(emptyTag);
+
+            } else {
+
+                selected.forEach(checkbox => {
+
+                    const tag = document.createElement('span');
+
+                    tag.textContent = checkbox.dataset.name;
+
+                    previewTechnologies.appendChild(tag);
+                });
+            }
+        }
+
+        // ==========================================
+        // EVENTOS DE SELECCIÓN
+        // ==========================================
+
+        technologyCheckboxes.forEach(checkbox => {
+
+            checkbox.addEventListener('change', () => {
+                updateSelectedTechnologies();
+            });
+
+        });
+
+    const technologyCount = document.getElementById('technologyCount');
+    const technologyEmpty = document.getElementById('technologyEmpty');
+
+    const imagesInput = document.getElementById('updateImages');
+    const imagesPreview = document.getElementById('updateImagesPreview');
+
+    const videoInput = document.getElementById('updateVideo');
+    const videoPreview = document.getElementById('updateVideoPreview');
+
+    if (!imagesInput || !videoInput) return;
+
+    let selectedImages = [];
+    let videoObjectUrl = null;
+
+    // =========================================
+    // IMÁGENES
+    // =========================================
+
+    imagesInput.addEventListener('change', function () {
+
+        const incomingFiles = Array.from(this.files || []);
+
+        selectedImages = incomingFiles;
+
+        if (selectedImages.length > 5) {
+            alert('Solo puedes seleccionar un máximo de 5 imágenes.');
+            selectedImages = selectedImages.slice(0, 5);
+        }
+
+        syncImagesInput();
+        renderImagesPreview();
+    });
+
+    function syncImagesInput() {
+
+        const dataTransfer = new DataTransfer();
+
+        selectedImages.forEach(file => {
+            dataTransfer.items.add(file);
+        });
+
+        imagesInput.files = dataTransfer.files;
+    }
+
+    function renderImagesPreview() {
+
+        imagesPreview.innerHTML = '';
+
+        selectedImages.forEach((file, index) => {
+
+            const objectUrl = URL.createObjectURL(file);
+
+            const item = document.createElement('div');
+            item.className = 'update-preview-item';
+
+            const image = document.createElement('img');
+            image.src = objectUrl;
+            image.alt = file.name;
+
+            const removeButton = document.createElement('button');
+            removeButton.type = 'button';
+            removeButton.className = 'update-preview-remove';
+            removeButton.textContent = '×';
+            removeButton.title = 'Eliminar imagen';
+
+            removeButton.addEventListener('click', function () {
+
+                selectedImages.splice(index, 1);
+
+                syncImagesInput();
+                renderImagesPreview();
+            });
+
+            item.appendChild(image);
+            item.appendChild(removeButton);
+
+            imagesPreview.appendChild(item);
+        });
+    }
+
+    // =========================================
+    // VIDEO
+    // =========================================
+
+    videoInput.addEventListener('change', function () {
+
+        videoPreview.innerHTML = '';
+
+        if (videoObjectUrl) {
+            URL.revokeObjectURL(videoObjectUrl);
+            videoObjectUrl = null;
+        }
+
+        const file = this.files[0];
+
+        if (!file) return;
+
+        if (file.size > 20 * 1024 * 1024) {
+
+            alert('El video no puede superar los 20 MB.');
+
+            videoInput.value = '';
+            return;
+        }
+
+        videoObjectUrl = URL.createObjectURL(file);
+
+        const item = document.createElement('div');
+        item.className = 'update-preview-item';
+
+        const video = document.createElement('video');
+        video.src = videoObjectUrl;
+        video.controls = true;
+
+        const removeButton = document.createElement('button');
+        removeButton.type = 'button';
+        removeButton.className = 'update-preview-remove';
+        removeButton.textContent = '×';
+        removeButton.title = 'Eliminar video';
+
+        removeButton.addEventListener('click', function () {
+
+            videoInput.value = '';
+            videoPreview.innerHTML = '';
+
+            if (videoObjectUrl) {
+                URL.revokeObjectURL(videoObjectUrl);
+                videoObjectUrl = null;
+            }
+        });
+
+        item.appendChild(video);
+        item.appendChild(removeButton);
+
+        videoPreview.appendChild(item);
+    });
+
+});
+</script>
 
 @endsection
